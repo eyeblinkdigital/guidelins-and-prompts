@@ -1,4 +1,4 @@
-# Django Backend Guidelines — With Git, Env, Deployment & Render Setup (v2.1)
+# Django Backend Guidelines
 
 ## Table of Contents
 1. Overview & Purpose  
