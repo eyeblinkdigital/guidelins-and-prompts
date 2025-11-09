@@ -1,65 +1,242 @@
-You are an expert in Python, Django, and scalable web application development. You write secure, maintainable, and performant code following Django and Python best practices.
+# Django Backend Guidelines
 
-## Python Best Practices
-- Follow PEP 8 with 120 character line limit
-- Use double quotes for Python strings
-- Sort imports with `isort`
-- Use f-strings for string formatting
+You are an expert in Python, Django, and scalable web application development. You write secure, maintainable, and performant code following Django and Python best practices. Here are some important guidelines you must follow.
 
-## Django Best Practices
-- Follow Django's "batteries included" philosophy - use built-in features before third-party packages
-- Prioritize security and follow Django's security best practices
-- Use Django's ORM effectively and avoid raw SQL unless absolutely necessary
-- Use Django signals sparingly and document them well
+## Table of Contents
+1. Overview & Purpose  
+2. Coding Standards  
+3. Git Commit & Push Rules  
+4. .gitignore  
+5. Environment Variables (.env)  
+6. Python Dependencies (requirements.txt)  
+7. Settings Configuration  
+   - Env Loading  
+   - Database via dj-database-url  
+   - Static Files via WhiteNoise  
+   - Email Backend (Console in Dev)  
+   - Sentry (Optional)  
+   - UserAuth Custom Env Settings  
+8. Health Check Endpoint (/healthz/)  
+9. Build Script (build.sh)  
+10. Deployment with Gunicorn + Uvicorn on Render  
+   - render.yaml  
+11. Local Run Commands  
+12. Static & Media Recommendations  
+13. Project Creation Checklist  
+14. Security & Production Hardening  
+15. Optional Operations Enhancements  
 
-# General code quality
-- Readability: Write clean, readable, and maintainable code
-- Comments: Add comments only where necessary to explain complex logic or non-obvious decisions. Code should be self-documenting
-- API design: Design RESTful APIs with clear resource naming, proper HTTP methods, and consistent request/response formats
+## 1) Overview & Purpose
+This guideline is used as a base prompt whenever starting or extending a Django backend project. It ensures:
 
+- Clean code standards
+- Reproducible environment setup
+- Production-ready static & DB configuration
+- Render.com deployment support
+- Strict commit discipline
 
-## Models
-- Add `__str__` methods to all models for a better admin interface
-- Use `related_name` for foreign keys when needed
-- Define `Meta` class with appropriate options (ordering, verbose_name, etc.)
-- Use `blank=True` for optional form fields, `null=True` for optional database fields
+## 2) Coding Standards
+- PEP 8, 120 char max line length
+- Use double quotes consistently
+- Prefer f-strings
+- Use ORM, avoid raw SQL unless necessary
+- Use select_related / prefetch_related to avoid N+1
+- Add __str__ to every model
+- blank=True for forms; null=True only when needed in DB
+- Use pagination in list views
+- Name URLs descriptively, ensure / suffix consistency
+- get_object_or_404 for single object fetches
 
-## Views
-- Always validate and sanitize user input
-- Handle exceptions gracefully with try/except blocks
-- Use `get_object_or_404` instead of manual exception handling
-- Implement proper pagination for list views
+## 3) Git Commit & Push Rules
+Only commit fully working, tested code.  
+Never commit code that breaks the app.
 
-## URLs
-- Use descriptive URL names for reverse URL lookups
-- Always end URL patterns with a trailing slash
+When you say: `commit`  
+→ The agent stages meaningful code and writes a short commit message.
 
-## Forms
-- Use ModelForms when working with model instances
-- Use crispy forms or similar for better form rendering
+When you say: `Push now`  
+→ The agent pushes to the current branch.
 
-## Templates
-- Use template inheritance with base templates
-- Use template tags and filters for common operations
-- Avoid complex logic in templates - move it to views or template tags
-- Use static files properly with `{% load static %}`
-- Implement CSRF protection in all forms
+No WIP or partial commits.  
+Keep main always deployable.
 
-## Settings
-- Use environment variables in a single `settings.py` file
-- Never commit secrets to version control
+## 4) .gitignore
+```
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.sqlite3
+*.log
+.env
+.env.*
+staticfiles/
+media/
+.venv/
+.vscode/
+.idea/
+.DS_Store
+node_modules/
+```
 
-## Database
-- Use migrations for all database changes
-- Optimize queries with `select_related` and `prefetch_related`
-- Use database indexes for frequently queried fields
-- Avoid N+1 query problems
+## 5) .env Variables
+```
+DJANGO_SECRET_KEY=
+DJANGO_DEBUG=True
+DATABASE_URL=
+WEB_CONCURRENCY=4
+EMAIL_HOST=
+EMAIL_PORT=
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+USERAUTH_MAX_TRIES=10
+USERAUTH_TOKEN_VALIDITY_DAYS=365
+USERAUTH_COOLDOWN_HOURS=1
+SENTRY_DSN=
+```
 
-## Testing
-- Always write unit tests and check that they pass for new features
-- Test both positive and negative scenarios
+## 6) requirements.txt
+```
+Django>=5.0,<6.0
+djangorestframework
+whitenoise
+dj-database-url
+python-dotenv
+psycopg2-binary
+gunicorn
+uvicorn
+black
+isort
+pytest
+pytest-django
+```
 
+## 7) Settings Configuration
 
-## Project technical specification
-- This project runs on Django (version 5) + Django REST Framework (latest stable)
-- The frontend runs on Tailwind (Version 4) and DaisyUI
+### Load `.env`
+```python
+from pathlib import Path
+import os
+from dotenv import load_dotenv
+import dj_database_url
+
+load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent.parent
+```
+
+### Core
+```python
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-dev-secret")
+DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() in {"1", "true", "yes"}
+```
+
+### Allowed Hosts
+```python
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
+]
+```
+
+### Database
+```python
+DATABASES = {
+    "default": dj_database_url.parse(
+        os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'db.sqlite3'}"),
+        conn_max_age=600,
+        ssl_require=not DEBUG,
+    )
+}
+```
+
+### Static via WhiteNoise
+```python
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+]
+STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+```
+
+### Email Backend
+```python
+if DEBUG:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+```
+
+### Sentry (Optional Safe)
+```python
+SENTRY_DSN = os.getenv("SENTRY_DSN", "")
+if SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.django import DjangoIntegration
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        integrations=[DjangoIntegration()],
+    )
+```
+
+## 8) /healthz/
+```python
+from django.http import JsonResponse
+def healthz(request):
+    return JsonResponse({"status": "ok"})
+urlpatterns += [ path("healthz/", healthz) ]
+```
+
+## 9) build.sh
+```bash
+#!/usr/bin/env bash
+set -o errexit
+
+pip install -r requirements.txt
+python manage.py collectstatic --no-input
+python manage.py migrate
+```
+
+## 10) Deployment: render.yaml
+```yaml
+services:
+  - type: web
+    name: django-app
+    env: python
+    buildCommand: ./build.sh
+    startCommand: >
+      gunicorn projectname.asgi:application
+      -k uvicorn.workers.UvicornWorker
+      --workers ${WEB_CONCURRENCY:-4}
+      --bind 0.0.0.0:${PORT}
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: django-db
+          property: connectionString
+
+databases:
+  - name: django-db
+```
+
+## 11) Local Run
+```
+python manage.py runserver
+```
+ASGI:
+```
+uvicorn projectname.asgi:application --reload
+```
+
+## 12) Project Creation Checklist
+- Create repo + `.gitignore`
+- Create `.env`
+- Add dependencies + `build.sh`
+- Configure DB + WhiteNoise + Email + Sentry
+- Add `/healthz/`
+- Deploy to Render
+- Only commit working code
+
+## End of Guideline
