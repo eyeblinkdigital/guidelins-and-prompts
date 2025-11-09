@@ -1,6 +1,4 @@
-# Django Backend Guidelines
-
-You are an expert in Python, Django, and scalable web application development. You write secure, maintainable, and performant code following Django and Python best practices. Here are some important guidelines you must follow.
+# Django Backend Guidelines — With Git, Env, Deployment & Render Setup (v2.1)
 
 ## Table of Contents
 1. Overview & Purpose  
@@ -92,6 +90,7 @@ USERAUTH_MAX_TRIES=10
 USERAUTH_TOKEN_VALIDITY_DAYS=365
 USERAUTH_COOLDOWN_HOURS=1
 SENTRY_DSN=
+ENVIRONMENT=DEV
 ```
 
 ## 6) requirements.txt
@@ -161,13 +160,19 @@ MIDDLEWARE = [
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 ```
 
+
 ### Email Backend
 ```python
-if DEBUG:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "0") or 0)
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = True
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or "webmaster@localhost"
 ```
+
 
 ### Sentry (Optional Safe)
 ```python
@@ -178,6 +183,8 @@ if SENTRY_DSN:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         integrations=[DjangoIntegration()],
+        environment=os.getenv("ENVIRONMENT", "DEV"),
+    )],
     )
 ```
 
